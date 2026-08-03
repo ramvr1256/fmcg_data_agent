@@ -1,0 +1,25 @@
+# NovaCare QnA — sample questions (easy → hard)
+# Tip: keep the same thread for follow-ups (3→4→5). Use /new between unrelated sets.
+
+# --- Easy ---
+Hi!
+What KPIs and time periods do you cover?
+What brands do you have?
+aquafiz net revnue last quater in south
+GlowVeda ka last 6 months sales trend kya hai?
+
+# --- Medium ---
+And how does that compare with West?
+Why the dip in South?
+Show PureHome units in East for Sep and Oct 2024
+Which docs mention supply chain issues in 2024?
+How is performance?
+Write me a poem about cricket
+
+# --- Hard ---
+Show CrunchOn IPL campaign ROI in West vs rest of India
+Revenue by city for Mumbai last quarter
+Forecast Dentyl units for next quarter
+What are the latest FMCG market trends in India?
+Compare AquaFizz South net revenue last quarter vs the same quarter last year
+Why did GlowVeda grow after Aug 2024, and what do the docs say about pricing?

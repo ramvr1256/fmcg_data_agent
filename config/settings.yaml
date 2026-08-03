@@ -1,0 +1,53 @@
+models:
+  router: ${ROUTER_MODEL}
+  worker: ${WORKER_MODEL}
+retries:
+  sql_self_correct: 2
+  rag_rewrite: 1
+  code_self_correct: 1
+  validation: 1
+rag:
+  top_k: 6
+  min_relevant: 2
+  # Retrieval stack (docs/ingestion_and_scale.md)
+  hybrid: true
+  candidate_n: 40
+  rewrite_once: true
+  contextualize:
+    enabled: true
+    max_prefix_tokens: 100
+    fallback: breadcrumb
+  rerank:
+    enabled: true
+    model: BAAI/bge-reranker-base
+    fallback: router_llm
+ingest:
+  chunk:
+    target_tokens: 512
+    max_tokens: 800
+    overlap_tokens: 64
+    pdf_fallback: page
+    md_split_on: ["h2", "h3"]
+  bm25:
+    enabled: true
+memory:
+  summarize_after_turns: 12
+  keep_last_turns: 6
+time:
+  today: "2025-07-15"
+  fy_start_month: 4
+limits:
+  sql_row_cap: 500
+  sql_timeout_s: 5
+  sandbox_timeout_s: 5
+paths:
+  warehouse: data/warehouse.db
+  documents: data/documents
+  chroma: chroma
+  entity_registry: data/entity_registry.json
+  semantic: data/semantic
+  bm25: data/bm25_index.json
+  telemetry: runs/telemetry.jsonl
+  checkpoints: runs/checkpoints.db
+  process_log: runs/process.log
+  process_jsonl: runs/process.jsonl

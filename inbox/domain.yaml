@@ -1,0 +1,4 @@
+domain_name: NovaCare Consumer Goods
+timezone: Asia/Kolkata
+fy_start_month: 4
+notes: Drop CSVs and PDF/MD/DOCX here, then run `make ingest DIR=./inbox`.

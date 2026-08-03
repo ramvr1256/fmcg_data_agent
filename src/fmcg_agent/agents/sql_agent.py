@@ -14,27 +14,28 @@ from fmcg_agent.tools import sql_safety
 
 def _kpi_meta() -> str:
     semantic = get_metrics_block()
-    conn = sql_safety.open_readonly()
     try:
-        tables = {
-            r[0]
-            for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
-        }
+        from fmcg_agent.warehouse import get_backend
+
+        backend = get_backend()
+        tables = {t.split(".")[-1] for t in backend.list_tables()}
         if "meta_kpi" not in tables:
             return semantic or "(no KPI metadata)"
-        rows = conn.execute(
+        result = backend.query(
             "SELECT kpi_id, formula_sql, definition, unit FROM meta_kpi"
-        ).fetchall()
+        )
+        if result.error:
+            return semantic or f"(meta_kpi error: {result.error})"
         db_block = "\n".join(
-            f"- {r[0]}: {r[1]} ({r[3]}) — {r[2]}" for r in rows
+            f"- {r.get('kpi_id')}: {r.get('formula_sql')} ({r.get('unit')}) — "
+            f"{r.get('definition')}"
+            for r in result.rows
         )
         if semantic:
             return db_block + "\n\nSemantic layer metrics:\n" + semantic
         return db_block
-    finally:
-        conn.close()
+    except Exception:
+        return semantic or "(no KPI metadata)"
 
 
 def run_sql_agent(

@@ -20,114 +20,106 @@ from fmcg_agent.domain import save_domain_yaml
 from fmcg_agent.semantic.layer import semantic_dir
 
 
+def _bare(name: str) -> str:
+    return name.split(".")[-1] if name else name
+
+
 def _deterministic_joins(schema_profile: dict[str, Any]) -> list[dict[str, str]]:
     return list(schema_profile.get("fk_guesses") or [])
 
 
-def _deterministic_metrics_from_db(db_path: Path) -> list[dict[str, Any]]:
-    import sqlite3
-
-    if not db_path.exists():
-        return []
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+def _deterministic_metrics_from_backend(backend) -> list[dict[str, Any]]:
     try:
-        tables = {
-            r[0]
-            for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
-        }
-        if "meta_kpi" not in tables:
-            return []
-        rows = conn.execute(
-            "SELECT kpi_id, kpi_name, aliases, definition, formula_sql, unit, grain, source_table "
-            "FROM meta_kpi"
-        ).fetchall()
-        out = []
-        for r in rows:
-            out.append(
+        tables = {_bare(t) for t in backend.list_tables()}
+    except Exception:
+        return []
+    if "meta_kpi" not in tables:
+        return []
+    result = backend.query(
+        "SELECT kpi_id, kpi_name, aliases, definition, formula_sql, unit, grain, source_table "
+        "FROM meta_kpi"
+    )
+    if result.error:
+        return []
+    out = []
+    for r in result.rows:
+        aliases = r.get("aliases")
+        out.append(
+            {
+                "id": r.get("kpi_id"),
+                "name": r.get("kpi_name"),
+                "aliases": [
+                    a.strip()
+                    for a in str(aliases or "").split("|")
+                    if a.strip()
+                ],
+                "definition": r.get("definition"),
+                "formula": r.get("formula_sql"),
+                "unit": r.get("unit"),
+                "grain": r.get("grain"),
+                "source_table": r.get("source_table"),
+            }
+        )
+    return out
+
+
+def _deterministic_entities_from_backend(backend) -> list[dict[str, Any]]:
+    try:
+        tables = {_bare(t) for t in backend.list_tables()}
+    except Exception:
+        return []
+    ents: list[dict[str, Any]] = []
+
+    def q(sql: str) -> list[dict[str, Any]]:
+        res = backend.query(sql)
+        return res.rows if not res.error else []
+
+    if "dim_product" in tables:
+        for r in q("SELECT DISTINCT brand FROM dim_product ORDER BY brand"):
+            brand = r.get("brand")
+            if brand is not None:
+                ents.append({"canonical": brand, "type": "brand", "aliases": []})
+        for r in q("SELECT sku_id, sku_name FROM dim_product"):
+            ents.append(
                 {
-                    "id": r[0],
-                    "name": r[1],
-                    "aliases": [a.strip() for a in str(r[2] or "").split("|") if a.strip()],
-                    "definition": r[3],
-                    "formula": r[4],
-                    "unit": r[5],
-                    "grain": r[6],
-                    "source_table": r[7],
+                    "canonical": r.get("sku_id"),
+                    "type": "sku",
+                    "aliases": [r["sku_name"]] if r.get("sku_name") else [],
                 }
             )
-        return out
-    finally:
-        conn.close()
-
-
-def _deterministic_entities_from_db(db_path: Path) -> list[dict[str, Any]]:
-    import sqlite3
-
-    if not db_path.exists():
-        return []
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    ents: list[dict[str, Any]] = []
-    try:
-        tables = {
-            r[0]
-            for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            ).fetchall()
-        }
-        if "dim_product" in tables:
-            for (brand,) in conn.execute(
-                "SELECT DISTINCT brand FROM dim_product ORDER BY brand"
-            ):
-                ents.append({"canonical": brand, "type": "brand", "aliases": []})
-            for sku, name in conn.execute(
-                "SELECT sku_id, sku_name FROM dim_product"
-            ):
+    if "dim_geo" in tables:
+        for r in q("SELECT DISTINCT region FROM dim_geo ORDER BY region"):
+            if r.get("region") is not None:
                 ents.append(
-                    {
-                        "canonical": sku,
-                        "type": "sku",
-                        "aliases": [name] if name else [],
-                    }
+                    {"canonical": r["region"], "type": "region", "aliases": []}
                 )
-        if "dim_geo" in tables:
-            for (region,) in conn.execute(
-                "SELECT DISTINCT region FROM dim_geo ORDER BY region"
-            ):
-                ents.append({"canonical": region, "type": "region", "aliases": []})
-            for (state,) in conn.execute(
-                "SELECT DISTINCT state FROM dim_geo ORDER BY state"
-            ):
-                ents.append({"canonical": state, "type": "state", "aliases": []})
-        if "dim_channel" in tables:
-            for cid, cname in conn.execute(
-                "SELECT channel_id, channel_name FROM dim_channel"
-            ):
+        for r in q("SELECT DISTINCT state FROM dim_geo ORDER BY state"):
+            if r.get("state") is not None:
                 ents.append(
-                    {
-                        "canonical": cid,
-                        "type": "channel",
-                        "aliases": [cname] if cname else [],
-                    }
+                    {"canonical": r["state"], "type": "state", "aliases": []}
                 )
-        if "meta_kpi" in tables:
-            for kid, aliases in conn.execute(
-                "SELECT kpi_id, aliases FROM meta_kpi"
-            ):
-                ents.append(
-                    {
-                        "canonical": kid,
-                        "type": "kpi",
-                        "aliases": [
-                            a.strip()
-                            for a in str(aliases or "").split("|")
-                            if a.strip()
-                        ],
-                    }
-                )
-    finally:
-        conn.close()
+    if "dim_channel" in tables:
+        for r in q("SELECT channel_id, channel_name FROM dim_channel"):
+            ents.append(
+                {
+                    "canonical": r.get("channel_id"),
+                    "type": "channel",
+                    "aliases": [r["channel_name"]] if r.get("channel_name") else [],
+                }
+            )
+    if "meta_kpi" in tables:
+        for r in q("SELECT kpi_id, aliases FROM meta_kpi"):
+            ents.append(
+                {
+                    "canonical": r.get("kpi_id"),
+                    "type": "kpi",
+                    "aliases": [
+                        a.strip()
+                        for a in str(r.get("aliases") or "").split("|")
+                        if a.strip()
+                    ],
+                }
+            )
     return ents
 
 
@@ -163,6 +155,7 @@ def enrich_semantic_layer(
     domain_hints: dict[str, Any] | None = None,
     skip_llm: bool = False,
     auto_accept: bool = False,
+    warehouse_meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Write data/semantic/* artifacts. Returns manifest dict."""
     out_dir = semantic_dir()
@@ -171,12 +164,54 @@ def enrich_semantic_layer(
     if domain_hints:
         save_domain_yaml(domain_hints, out_dir / "domain.yaml")
 
-    ddl = ddl_from_warehouse(db_path) if db_path.exists() else ""
+    from fmcg_agent.warehouse import build_backend, resolve_warehouse_config
+
+    wh_meta = dict(warehouse_meta or {})
+    try:
+        cfg = resolve_warehouse_config(
+            domain_hints=domain_hints,
+            prefer_manifest=False,
+        )
+        if wh_meta.get("backend") == "mssql" or cfg.backend == "mssql":
+            # Use live MSSQL for DDL / seed entities when URL is available
+            backend = build_backend(
+                resolve_warehouse_config(
+                    url=cfg.url if cfg.backend == "mssql" else None,
+                    domain_hints=domain_hints,
+                    prefer_manifest=False,
+                )
+            )
+        elif db_path.exists():
+            backend = build_backend(
+                resolve_warehouse_config(prefer_manifest=False)
+            )
+        else:
+            backend = None
+    except Exception:
+        backend = None
+
+    if backend is not None:
+        try:
+            ddl = backend.ddl_compact()
+        except Exception:
+            ddl = ddl_from_warehouse(db_path) if db_path.exists() else ""
+        metrics = _deterministic_metrics_from_backend(backend)
+        entities = _deterministic_entities_from_backend(backend)
+    else:
+        ddl = ddl_from_warehouse(db_path) if db_path.exists() else ""
+        metrics = []
+        entities = []
+        # Fallback: rebuild from profile samples only
+        if not ddl and schema_profile.get("tables"):
+            lines = []
+            for t in schema_profile["tables"]:
+                cols = [c["name"] for c in t.get("columns") or []]
+                lines.append(f"{t['table']}({', '.join(cols)})")
+            ddl = "\n".join(lines)
+
     (out_dir / "ddl.txt").write_text(ddl + "\n")
 
     joins = _deterministic_joins(schema_profile)
-    metrics = _deterministic_metrics_from_db(db_path)
-    entities = _deterministic_entities_from_db(db_path)
     catalog = _doc_catalog_rules(docs)
     uncertainties = list(schema_profile.get("uncertainties") or [])
 
@@ -363,14 +398,27 @@ def enrich_semantic_layer(
     (out_dir / "capability_card.md").write_text("\n".join(card_lines) + "\n")
 
     status = "accepted" if auto_accept else "pending"
+    # Normalize table names to bare for allowlist compatibility
+    table_names = []
+    for t in schema_profile.get("tables") or []:
+        name = t.get("table") if isinstance(t, dict) else t
+        if name:
+            table_names.append(_bare(str(name)))
+
     manifest = {
         "ingest_id": ingest_id,
         "status": status,
-        "tables": [t.get("table") for t in schema_profile.get("tables") or []],
+        "tables": table_names,
         "n_documents": len(docs),
         "n_metrics": len(metrics),
         "n_entities": len(entities),
         "uncertainties": uncertainties,
+        "warehouse": wh_meta
+        or {
+            "backend": "sqlite",
+            "dialect": "sqlite",
+            "url_env": "WAREHOUSE_URL",
+        },
         "review_required": [
             "join keys",
             "metric definitions (net vs gross)",

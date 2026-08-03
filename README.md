@@ -34,6 +34,34 @@ make chat
 SQL guardrails reject multi-fact joins without month alignment (prevents Cartesian fan-out).
 Use `INGEST_FLAGS="--skip-llm --auto-accept"` for a fast offline path.
 
+### Live SQL Server warehouse
+
+Set a SQLAlchemy URL (read-only login) and ingest metadata from the server:
+
+```bash
+# .env
+WAREHOUSE_URL=mssql+pyodbc://user:pass@host:1433/db?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes
+pip install sqlalchemy pyodbc   # or pymssql for mssql+pymssql://
+
+make ingest DIR=./inbox/novacare_fmcg   # docs from inbox; tables from SQL Server
+make ingest-accept
+make chat
+```
+
+Or pass once: `python scripts/ingest.py --dir ./inbox/novacare_fmcg --warehouse-url 'mssql+…'`.
+
+Filters live in `config/settings.yaml` under `warehouse:` (schemas, include/exclude tables) or in `inbox/<dataset>/domain.yaml`:
+
+```yaml
+warehouse:
+  url_env: WAREHOUSE_URL
+  schemas: [dbo]
+  include_tables: [fact_%, dim_%, meta_%]
+  exclude_tables: [tmp_%, staging_%]
+```
+
+Chat-time SQL still uses the same safety layer; SQLite-dialect SELECTs are transpiled to T-SQL.
+
 
 Optional: `TAVILY_API_KEY` for the web sub-agent (degrades gracefully without it).
 
@@ -57,7 +85,7 @@ Sub-agents:
 
 | Agent | Role |
 |---|---|
-| `sql` | Text-only SQLite SELECT with AST safety checks |
+| `sql` | Text-only SELECT (SQLite or live SQL Server) with AST safety checks |
 | `rag` | Hybrid dense+BM25 → rerank → grade + citations |
 | `web` | Tavily search (or transparent unavailable) |
 | `code` | Pandas math in a restricted subprocess |
@@ -78,7 +106,34 @@ Synthetic star schema (24 months, 5 brands, 4 regions × 3 states, 3 channels) p
 
 ## Requirement traceability
 
-See `DESIGN.md` §9.3. Demo questions live in `notebooks/demo.ipynb`.
+Demo questions: `notebooks/demo.ipynb` (pre-run outputs committed). Full matrix:
+
+| Assignment bullet | Where | Demo # |
+|---|---|---|
+| Single & multi-turn | checkpointer + `thread_id` | 3–5 |
+| Greeting / capability / OOS | `intent_gate` + `smalltalk` | 1, 13 |
+| Intent validation before retrieval | intent before planner in graph | 11 |
+| Clarification | `clarify` node | 11 |
+| Contextual follow-ups (history) | preprocess coref | 4, 5 |
+| Aliases / abbreviations / typos | `entity_registry` + rapidfuzz | 3 |
+| Multilingual / mixed | preprocess + synthesize mirror | 6 |
+| Context preservation | checkpointer state | 4, 14 |
+| SQL safety | `sql_safety` + read-only backend | tests |
+| Structured + unstructured, multi-source | sql / rag / web / code | 5, 7 |
+| Citations | synthesize citation scheme | 5, 7, 10 |
+| Hybrid retrieval | planner multi-task | 5, 7 |
+| Validation / retry / quality eval | validate → planner loop | graph |
+| Markdown tables + units | `formatting.py` + synth rules | 4, 7 |
+| Temporal reasoning | temporal resolver + FY logic | 3, 4, 9 |
+| Follow-up suggestions | `followups` node | all |
+| Memory optimization | `memory` summarize/trim | 14 |
+| Metadata queries / discovery | `metadata_agent` | 2 |
+| Multi-KPI / dims / hierarchy | star schema + meta tables | 4, 7 |
+| Analytical comparisons | planner + code agent | 4, 7 |
+| Hierarchy-aware fallback | sql_agent city→state | 8 |
+| Doc filtering (metadata/tags/recency) | RAG filters | 12 |
+| Transparent assumptions/limits | assumptions block + degrade | 3, 8, 10 |
+| Graceful unsupported handling | degrade + keyless web | 10, 13 |
 
 ## Docs
 

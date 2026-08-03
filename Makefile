@@ -23,6 +23,7 @@ index:
 #   make ingest DIR=./inbox/aethergrid INGEST_FLAGS="--skip-llm --auto-accept"
 #   python scripts/generate_inbox_novacare_fmcg.py   # FMCG sample dataset
 #   make ingest DIR=./inbox/novacare_fmcg
+# Live SQL Server: set WAREHOUSE_URL in .env, or pass --warehouse-url via INGEST_FLAGS
 ingest:
 	$(PYTHON) scripts/ingest.py $(if $(DIR),--dir $(DIR),) $(INGEST_FLAGS)
 

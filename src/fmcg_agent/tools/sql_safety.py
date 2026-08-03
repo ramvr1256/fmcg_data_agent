@@ -1,16 +1,14 @@
-"""SQL safety: AST checks, allowlist, join-grain guardrails, row cap helpers."""
+"""SQL safety: AST checks, allowlist, join-grain guardrails, backend execute."""
 
 from __future__ import annotations
 
-import sqlite3
-import threading
 from functools import lru_cache
 from typing import Any
 
 import sqlglot
 from sqlglot import exp
 
-from fmcg_agent.config import get_settings, resolve_path
+from fmcg_agent.config import get_settings
 
 FORBIDDEN = (
     exp.Insert,
@@ -38,47 +36,135 @@ TIME_COLS = {
 }
 
 
-def allowed_tables(conn: sqlite3.Connection | None = None) -> set[str]:
-    close = False
-    if conn is None:
-        conn = open_readonly()
-        close = True
+def _backend():
+    from fmcg_agent.warehouse import get_backend
+
+    return get_backend()
+
+
+def _bare(name: str) -> str:
+    return name.split(".")[-1] if name else name
+
+
+def allowed_tables(conn: Any = None) -> set[str]:
+    """Allowlisted table names (bare + qualified).
+
+    Prefer semantic manifest tables when accepted; else live backend list.
+    ``conn`` is ignored (kept for backward-compatible call sites).
+    """
+    del conn  # unused — backends replace raw sqlite connections
+    names: set[str] = set()
     try:
-        rows = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        ).fetchall()
-        return {r[0] for r in rows}
-    finally:
-        if close:
-            conn.close()
+        from fmcg_agent.semantic.layer import load_semantic_layer
+
+        man = load_semantic_layer().get("manifest") or {}
+        for t in man.get("tables") or []:
+            if t:
+                names.add(str(t))
+                names.add(_bare(str(t)))
+    except Exception:
+        pass
+    if names:
+        return names
+    try:
+        backend = _backend()
+        for t in backend.list_tables():
+            names.add(t)
+            names.add(_bare(t))
+    except Exception:
+        pass
+    return names
 
 
-def open_readonly() -> sqlite3.Connection:
-    db = resolve_path("warehouse")
-    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-    conn.execute("PRAGMA query_only=ON")
-    conn.row_factory = sqlite3.Row
-    return conn
+def open_readonly():
+    """Deprecated shim: returns a thin adapter for legacy callers.
+
+    Prefer ``get_backend()`` / ``execute_safe``. Metadata agents should use
+    backend.query() instead of sqlite_master.
+    """
+    return _LegacyConnAdapter(_backend())
+
+
+class _LegacyConnAdapter:
+    """Minimal adapter so older code using conn.execute(...).fetchall() keeps working
+    for simple SELECTs against the active backend."""
+
+    def __init__(self, backend) -> None:
+        self._backend = backend
+
+    def execute(self, sql: str, params: Any = None):
+        # Translate sqlite_master introspection for non-sqlite backends
+        low = sql.strip().lower()
+        if "sqlite_master" in low and self._backend.backend_name != "sqlite":
+            tables = self._backend.list_tables()
+            bare = sorted({_bare(t) for t in tables})
+            return _Rows([(n,) for n in bare])
+        if low.startswith("pragma table_info") and self._backend.backend_name != "sqlite":
+            # PRAGMA table_info(name)
+            import re
+
+            m = re.search(r"table_info\(([^)]+)\)", sql, re.I)
+            table = (m.group(1).strip().strip("\"'") if m else "")
+            cols = self._backend.table_columns(table) if table else []
+            # cid, name, type, notnull, dflt, pk
+            return _Rows([(i, c, "", 0, None, 0) for i, c in enumerate(cols)])
+        result = self._backend.query(sql)
+        if result.error:
+            raise RuntimeError(result.error)
+        if result.columns:
+            return _DictRows(result.columns, result.rows)
+        return _Rows([])
+
+    def close(self) -> None:
+        return None
+
+
+class _Rows:
+    def __init__(self, rows: list[tuple]) -> None:
+        self._rows = rows
+
+    def fetchall(self):
+        return self._rows
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+
+class _DictRows:
+    def __init__(self, columns: list[str], rows: list[dict[str, Any]]) -> None:
+        self._columns = columns
+        self._rows = rows
+
+    def fetchall(self):
+        # sqlite3.Row-like: support dict(r) and r[0]
+        out = []
+        for row in self._rows:
+            out.append(_RowProxy(self._columns, row))
+        return out
+
+    def fetchone(self):
+        all_rows = self.fetchall()
+        return all_rows[0] if all_rows else None
+
+
+class _RowProxy(dict):
+    def __init__(self, columns: list[str], row: dict[str, Any]) -> None:
+        super().__init__(row)
+        self._columns = columns
+        self._vals = [row.get(c) for c in columns]
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            return self._vals[key]
+        return super().__getitem__(key)
 
 
 @lru_cache(maxsize=1)
 def _table_columns() -> dict[str, set[str]]:
-    out: dict[str, set[str]] = {}
     try:
-        conn = open_readonly()
+        return _backend().table_columns_map()
     except Exception:
-        return out
-    try:
-        tables = allowed_tables(conn)
-        for t in tables:
-            cols = {
-                str(r[1]).lower()
-                for r in conn.execute(f"PRAGMA table_info({t})").fetchall()
-            }
-            out[t.lower()] = cols
-    finally:
-        conn.close()
-    return out
+        return {}
 
 
 def clear_table_column_cache() -> None:
@@ -105,7 +191,6 @@ def _on_sql(join: exp.Join) -> str:
     if on is not None:
         parts.append(on.sql(dialect="sqlite").lower())
     if using is not None:
-        # using can be a list of columns
         try:
             parts.append(using.sql(dialect="sqlite").lower())
         except Exception:
@@ -114,16 +199,11 @@ def _on_sql(join: exp.Join) -> str:
 
 
 def check_join_grain(sql: str) -> str | None:
-    """Reject joins that risk Cartesian fan-out on time grains.
-
-    If two joined tables both have a shared time column (e.g. month) but the
-    join predicate does not equate that column, the query is unsafe for FMCG
-    multi-fact analytics.
-    """
+    """Reject joins that risk Cartesian fan-out on time grains."""
     try:
         parsed = sqlglot.parse_one(sql, read="sqlite")
     except Exception:
-        return None  # parse errors handled elsewhere
+        return None
 
     cols = _table_columns()
     if not cols:
@@ -134,7 +214,6 @@ def check_join_grain(sql: str) -> str | None:
     if not joins:
         return None
 
-    # Walk joins: each join has a table being joined
     for join in joins:
         right = join.this
         if not isinstance(right, exp.Table):
@@ -146,40 +225,27 @@ def check_join_grain(sql: str) -> str | None:
             continue
 
         on_txt = _on_sql(join)
-        # Compare against every other known table in the query that already appeared
         for left_alias, left_table in amap.items():
             if left_table == right_table:
                 continue
             left_cols = cols.get(left_table, set())
-            shared_time = (left_cols & right_cols & TIME_COLS)
+            shared_time = left_cols & right_cols & TIME_COLS
             if not shared_time:
                 continue
-            # If these two tables are connected in this join (mentioned in ON) or
-            # always check any join where both have time cols — conservative:
-            # require time equality whenever both sides have the same time col
-            # AND the ON clause references an id-like key from either side.
-            # Simpler rule: if ON mentions both tables' keys / any equality,
-            # require time col equality when both have month.
             for tcol in shared_time:
-                # already equated?
                 if (
                     f".{tcol}" in on_txt
                     or f" {tcol} " in f" {on_txt} "
                     or f"using ({tcol})" in on_txt.replace(" ", "")
                     or f"using({tcol})" in on_txt.replace(" ", "")
                 ):
-                    # weak: presence of month in ON is enough
                     continue
-                # Both have time col but ON doesn't mention it → fan-out risk
-                # Only flag if ON is non-empty (explicit join) or USING without time
                 if not on_txt.strip():
-                    # comma join / cross — also bad if both have month
                     return (
                         f"Join grain error: tables `{left_table}` and `{right_table}` "
                         f"both have `{tcol}` but are joined without equating `{tcol}` "
                         f"(Cartesian risk). Use ON a.{tcol} = b.{tcol}."
                     )
-                # ON exists but no time — flag
                 return (
                     f"Join grain error: `{left_table}` and `{right_table}` both have "
                     f"`{tcol}` but the join does not equate `{tcol}`. "
@@ -228,13 +294,15 @@ def check(sql: str, tables: set[str] | None = None) -> str | None:
     if not isinstance(parsed, exp.Select):
         return "Only a single SELECT is allowed"
 
+    allow = {_bare(t) for t in (tables or allowed_tables())}
+    allow |= set(tables or allowed_tables())
+
     for node in parsed.walk():
         if isinstance(node, FORBIDDEN):
             return f"Forbidden statement type: {type(node).__name__}"
         if isinstance(node, exp.Table):
             name = node.name
-            allow = tables or allowed_tables()
-            if name and name not in allow:
+            if name and name not in allow and _bare(name) not in allow:
                 return f"Table not allowed: {name}"
 
     grain_err = check_multi_fact_join(sql)
@@ -247,7 +315,7 @@ def check(sql: str, tables: set[str] | None = None) -> str | None:
 
 
 def execute_safe(sql: str) -> dict[str, Any]:
-    """Validate, wrap with LIMIT, execute with timeout."""
+    """Validate, wrap with dialect row-cap, execute with timeout."""
     settings = get_settings()
     row_cap = int(settings["limits"]["sql_row_cap"])
     timeout_s = int(settings["limits"]["sql_timeout_s"])
@@ -256,34 +324,27 @@ def execute_safe(sql: str) -> dict[str, Any]:
     if err:
         return {"error": err, "sql": sql, "rows": [], "columns": []}
 
-    wrapped = f"SELECT * FROM ({sql.rstrip().rstrip(';')}) AS q LIMIT {row_cap}"
-    result: dict[str, Any] = {"sql": sql, "rows": [], "columns": [], "error": None}
-    holder: dict[str, Any] = {"conn": None}
+    try:
+        backend = _backend()
+    except Exception as e:
+        return {
+            "error": f"Warehouse unavailable: {e}",
+            "sql": sql,
+            "rows": [],
+            "columns": [],
+        }
 
-    def _run() -> None:
-        conn = open_readonly()
-        holder["conn"] = conn
-        try:
-            cur = conn.execute(wrapped)
-            cols = [d[0] for d in cur.description] if cur.description else []
-            rows = [dict(zip(cols, r)) for r in cur.fetchall()]
-            result["columns"] = cols
-            result["rows"] = rows
-        except BaseException as e:  # noqa: BLE001
-            result["error"] = str(e)
-        finally:
-            conn.close()
+    # Prefer threaded execute when backend supports it
+    if hasattr(backend, "execute_capped_threaded"):
+        result = backend.execute_capped_threaded(sql, row_cap, timeout_s)
+    else:
+        result = backend.execute_capped(sql, row_cap)
 
-    t = threading.Thread(target=_run)
-    t.start()
-    t.join(timeout_s)
-    if t.is_alive():
-        conn = holder.get("conn")
-        if conn is not None:
-            try:
-                conn.interrupt()
-            except Exception:
-                pass
-        result["error"] = f"Query timed out after {timeout_s}s"
-        return result
-    return result
+    return {
+        "sql": sql,
+        "executed_sql": getattr(result, "executed_sql", sql),
+        "rows": result.rows,
+        "columns": result.columns,
+        "error": result.error,
+        "backend": backend.backend_name,
+    }

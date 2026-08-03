@@ -2,11 +2,14 @@
 
 ## SQL
 
-- Connection: `file:data/warehouse.db?mode=ro` + `PRAGMA query_only=ON`
+- Pluggable warehouse backends: local SQLite (`data/warehouse.db`) or live SQL Server via `WAREHOUSE_URL`
+- SQLite: `file:…?mode=ro` + `PRAGMA query_only=ON`
+- SQL Server: use a **read-only** login; URL stays in `.env` (never written to `manifest.yaml`)
 - `sqlglot` AST walk rejects Insert/Update/Delete/Create/Drop/Alter/Attach/Pragma
-- Table allowlist from sqlite_master
-- No stacked statements; row cap wrapper; interrupt on timeout
-- Covered by `tests/test_sql_safety.py`
+- Table allowlist from ingest manifest / live catalog
+- Agent SQL stays SQLite-dialect; MSSQL backend transpiles to T-SQL and applies `TOP` row cap
+- No stacked statements; timeout; FMCG join-grain guardrails
+- Covered by `tests/test_sql_safety.py`, `tests/test_warehouse.py`
 
 ## RAG
 

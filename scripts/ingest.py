@@ -40,6 +40,14 @@ def main() -> None:
         help="Ignore incremental content hashes",
     )
     parser.add_argument(
+        "--warehouse-url",
+        default=None,
+        help=(
+            "SQLAlchemy warehouse URL (overrides WAREHOUSE_URL). "
+            "e.g. mssql+pyodbc://user:pass@host/db?driver=ODBC+Driver+18+for+SQL+Server"
+        ),
+    )
+    parser.add_argument(
         "--list",
         action="store_true",
         help="List available inbox/<dataset>/ folders and exit",
@@ -73,6 +81,7 @@ def main() -> None:
         skip_llm=args.skip_llm,
         auto_accept=args.auto_accept,
         force=args.force,
+        warehouse_url=args.warehouse_url,
     )
     print(json.dumps(summary, indent=2))
     print(f"\nReport: {summary.get('report')}")

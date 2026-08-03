@@ -86,6 +86,14 @@ def get_ddl() -> str:
     layer = load_semantic_layer()
     if layer.get("ddl"):
         return layer["ddl"]
+    try:
+        from fmcg_agent.warehouse import get_backend
+
+        ddl = get_backend().ddl_compact()
+        if ddl:
+            return ddl
+    except Exception:
+        pass
     wh = resolve_path("warehouse")
     if wh.exists():
         return ddl_from_warehouse(wh)

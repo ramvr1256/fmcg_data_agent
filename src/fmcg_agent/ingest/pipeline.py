@@ -52,8 +52,15 @@ def run_ingest(
     skip_llm: bool = False,
     auto_accept: bool = False,
     force: bool = False,
+    warehouse_url: str | None = None,
 ) -> dict[str, Any]:
-    """Run Phase A + B + index. Returns summary dict."""
+    """Run Phase A + B + index. Returns summary dict.
+
+    Structured data sources (first match wins):
+      1. ``warehouse_url`` / ``WAREHOUSE_URL`` / domain.yaml warehouse → live DB profile
+      2. CSVs in inbox → rebuild local SQLite
+      3. Existing ``warehouse.db`` / raw CSVs → re-profile
+    """
     settings = get_settings()
     inbox_path = Path(inbox) if inbox else default_inbox_candidates(ROOT)
     inventory = discover_inbox(inbox_path)
@@ -67,7 +74,13 @@ def run_ingest(
     state_path = ROOT / "data" / "ingest" / "state.json"
     prev_hashes = {} if force else _previous_hashes(state_path)
 
-    # --- Phase A: CSVs ---
+    from fmcg_agent.warehouse import (
+        build_backend,
+        clear_backend_cache,
+        resolve_warehouse_config,
+    )
+
+    # --- Phase A: structured warehouse ---
     schema_profile: dict[str, Any] = {
         "tables": [],
         "fk_guesses": [],
@@ -75,36 +88,85 @@ def run_ingest(
         "table_order": [],
     }
     db_path = resolve_path("warehouse")
-    if inventory.csvs:
+    wh_cfg = resolve_warehouse_config(
+        url=warehouse_url,
+        domain_hints=domain,
+        prefer_manifest=False,
+    )
+    warehouse_meta: dict[str, Any] = wh_cfg.to_manifest()
+
+    if wh_cfg.backend == "mssql" and wh_cfg.url:
+        if inventory.csvs:
+            warnings.append(
+                "WAREHOUSE_URL set — profiling SQL Server and ignoring inbox CSVs "
+                "for the structured warehouse (docs still ingested)"
+            )
+        try:
+            backend = build_backend(wh_cfg)
+            schema_profile = backend.profile_schema()
+            warehouse_meta["host"] = schema_profile.get("connection_host")
+            warnings.append(
+                f"Structured source: SQL Server ({warehouse_meta.get('host')}) "
+                f"— metadata only; queries run live at chat time"
+            )
+            clear_backend_cache()
+        except Exception as e:
+            warnings.append(f"SQL Server ingest failed: {e}")
+            schema_profile["uncertainties"] = [
+                *list(schema_profile.get("uncertainties") or []),
+                f"SQL Server ingest failed: {e}",
+            ]
+    elif inventory.csvs:
         schema_profile = load_csvs_to_warehouse(
             inventory.csvs,
             db_path,
             raw_copy_dir=ROOT / "data" / "raw",
         )
         try:
-            from fmcg_agent.tools.sql_safety import clear_table_column_cache
-
-            clear_table_column_cache()
-        except Exception:
-            pass
+            rel_path = str(db_path.relative_to(ROOT))
+        except ValueError:
+            rel_path = str(db_path)
+        warehouse_meta = {
+            "backend": "sqlite",
+            "dialect": "sqlite",
+            "url_env": wh_cfg.url_env,
+            "path": rel_path,
+        }
+        clear_backend_cache()
     elif db_path.exists():
         warnings.append("No CSVs in inbox; keeping existing warehouse.db")
-        # light profile from existing raw if present
-        raw = ROOT / "data" / "raw"
-        if raw.is_dir():
-            csvs = sorted(raw.glob("*.csv"))
-            if csvs:
-                from fmcg_agent.ingest.csv_ingest import profile_csv, guess_fk_links
+        try:
+            backend = build_backend(
+                resolve_warehouse_config(prefer_manifest=False)
+            )
+            schema_profile = backend.profile_schema()
+        except Exception:
+            raw = ROOT / "data" / "raw"
+            if raw.is_dir():
+                csvs = sorted(raw.glob("*.csv"))
+                if csvs:
+                    from fmcg_agent.ingest.csv_ingest import (
+                        guess_fk_links,
+                        profile_csv,
+                    )
 
-                tables = [profile_csv(p) for p in csvs]
-                schema_profile = {
-                    "tables": tables,
-                    "fk_guesses": guess_fk_links(tables),
-                    "uncertainties": [],
-                    "table_order": [t["table"] for t in tables],
-                }
+                    tables = [profile_csv(p) for p in csvs]
+                    schema_profile = {
+                        "tables": tables,
+                        "fk_guesses": guess_fk_links(tables),
+                        "uncertainties": [],
+                        "table_order": [t["table"] for t in tables],
+                    }
+        warehouse_meta = {
+            "backend": "sqlite",
+            "dialect": "sqlite",
+            "url_env": wh_cfg.url_env,
+            "path": "data/warehouse.db",
+        }
     else:
-        warnings.append("No CSVs and no warehouse.db — SQL agent will be empty")
+        warnings.append(
+            "No warehouse URL, CSVs, or warehouse.db — SQL agent will be empty"
+        )
 
     write_schema_profile(schema_profile, work / "schema_profile.json")
 
@@ -170,6 +232,7 @@ def run_ingest(
         domain_hints=domain,
         skip_llm=skip_llm,
         auto_accept=auto_accept,
+        warehouse_meta=warehouse_meta,
     )
 
     # --- Chunk + contextualize + index ---
@@ -257,4 +320,5 @@ def run_ingest(
         "report": str(report_path),
         "warnings": warnings,
         "work_dir": str(work),
+        "warehouse": warehouse_meta,
     }

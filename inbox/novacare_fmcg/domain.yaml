@@ -4,3 +4,10 @@ fy_start_month: 4
 scope: FMCG commercial analytics for NovaCare brands, regions, channels, sales, marketing, inventory, and related QBR/incident/policy documents
 notes: Sample FMCG inbox dataset for make ingest. Family=fmcg.
 family: fmcg
+# Optional live warehouse (credentials stay in WAREHOUSE_URL env):
+# warehouse:
+#   url_env: WAREHOUSE_URL
+#   schemas: [dbo]
+#   include_tables: [fact_%, dim_%, meta_%]
+#   exclude_tables: [tmp_%, staging_%]
+#   include_views: false

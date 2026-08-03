@@ -7,63 +7,59 @@ from typing import Any
 from fmcg_agent.config import get_settings
 from fmcg_agent.formatting import md_table
 from fmcg_agent.semantic.layer import get_capability_card, get_documents_catalog
-from fmcg_agent.tools.sql_safety import open_readonly
 
 
 def run_metadata_agent(query: str = "") -> dict[str, Any]:
     """Answer what KPIs / brands / periods / docs dimensions exist."""
+    del query  # reserved for future filtering
     card = get_capability_card()
     kpis: list[dict[str, Any]] = []
     brands: list[str] = []
     regions: list[str] = []
     channels: list[dict[str, Any]] = []
     months: tuple[Any, Any] = (None, None)
+    backend_label = "none"
     try:
-        conn = open_readonly()
+        from fmcg_agent.warehouse import get_backend
+
+        backend = get_backend()
+        backend_label = backend.backend_name
+        tables = {t.split(".")[-1] for t in backend.list_tables()}
+
+        def q(sql: str) -> list[dict[str, Any]]:
+            res = backend.query(sql)
+            return res.rows if not res.error else []
+
+        if "meta_kpi" in tables:
+            kpis = q(
+                "SELECT kpi_id, kpi_name, unit, grain, definition FROM meta_kpi"
+            )
+        if "dim_product" in tables:
+            brands = [
+                r["brand"]
+                for r in q(
+                    "SELECT DISTINCT brand FROM dim_product ORDER BY brand"
+                )
+                if r.get("brand") is not None
+            ]
+        if "dim_geo" in tables:
+            regions = [
+                r["region"]
+                for r in q(
+                    "SELECT DISTINCT region FROM dim_geo ORDER BY region"
+                )
+                if r.get("region") is not None
+            ]
+        if "dim_channel" in tables:
+            channels = q(
+                "SELECT channel_id, channel_name FROM dim_channel"
+            )
+        if "fact_sales" in tables:
+            rows = q("SELECT MIN(month) AS lo, MAX(month) AS hi FROM fact_sales")
+            if rows:
+                months = (rows[0].get("lo"), rows[0].get("hi"))
     except Exception:
-        conn = None
-    if conn is not None:
-        try:
-            tables = {
-                r[0]
-                for r in conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table'"
-                ).fetchall()
-            }
-            if "meta_kpi" in tables:
-                kpis = [
-                    dict(r)
-                    for r in conn.execute(
-                        "SELECT kpi_id, kpi_name, unit, grain, definition FROM meta_kpi"
-                    ).fetchall()
-                ]
-            if "dim_product" in tables:
-                brands = [
-                    r[0]
-                    for r in conn.execute(
-                        "SELECT DISTINCT brand FROM dim_product ORDER BY brand"
-                    ).fetchall()
-                ]
-            if "dim_geo" in tables:
-                regions = [
-                    r[0]
-                    for r in conn.execute(
-                        "SELECT DISTINCT region FROM dim_geo ORDER BY region"
-                    ).fetchall()
-                ]
-            if "dim_channel" in tables:
-                channels = [
-                    dict(r)
-                    for r in conn.execute(
-                        "SELECT channel_id, channel_name FROM dim_channel"
-                    ).fetchall()
-                ]
-            if "fact_sales" in tables:
-                months = conn.execute(
-                    "SELECT MIN(month), MAX(month) FROM fact_sales"
-                ).fetchone()
-        finally:
-            conn.close()
+        pass
 
     catalog = get_documents_catalog()
     doc_types = sorted(
@@ -73,6 +69,7 @@ def run_metadata_agent(query: str = "") -> dict[str, Any]:
     fy_month = get_settings().get("time", {}).get("fy_start_month", 4)
 
     text = (
+        f"_Warehouse backend: `{backend_label}`_\n\n"
         "## Available KPIs\n"
         + (md_table(kpis) if kpis else "_none_")
         + "\n\n## Brands\n"

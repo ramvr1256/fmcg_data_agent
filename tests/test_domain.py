@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
 from fmcg_agent.domain import FMCG_FAMILY, clear_domain_cache, get_domain
 
 

@@ -35,13 +35,15 @@ inbox/
 
 #### Phase A — Deterministic (no LLM required)
 
-| Step | Structured (CSV) | Documents (PDF/DOCX/MD) |
+| Step | Structured (CSV **or** live SQL Server) | Documents (PDF/DOCX/MD) |
 |---|---|---|
-| Discover | List CSVs, sanitize table names | List docs, hash for versioning |
-| Load / extract | Infer types from samples; load into SQLite/DuckDB | Extract text (pdfminer/unstructured/python-docx) |
+| Discover | List CSVs, sanitize table names **or** `INFORMATION_SCHEMA` via `WAREHOUSE_URL` | List docs, hash for versioning |
+| Load / extract | Infer types from samples; load into SQLite **or** profile remote tables (no full copy) | Extract text (pdfminer/unstructured/python-docx) |
 | Profile | null%, cardinality, top values, date candidates, PK/FK guesses | page/section counts, language guess |
 | Chunk | n/a | Split by headings / pages / ~400–800 token windows with overlap |
-| Persist | `data/warehouse.db` (+ raw copies) | `data/documents/` normalized text + source pointers |
+| Persist | `data/warehouse.db` (+ raw copies) **or** `manifest.warehouse` pointer (URL in env only) | `data/documents/` normalized text + source pointers |
+
+**Live SQL Server:** set `WAREHOUSE_URL` (SQLAlchemy, e.g. `mssql+pyodbc://…`). Ingest scans schemas/tables, writes the same semantic artifacts, and chat executes read-only SELECTs against the server (SQLite-dialect SQL is transpiled to T-SQL). See README + `docs/security.md`.
 
 Artifacts written even if LLM is offline:
 

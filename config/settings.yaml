@@ -30,6 +30,16 @@ ingest:
     md_split_on: ["h2", "h3"]
   bm25:
     enabled: true
+# Warehouse: local SQLite by default. Set WAREHOUSE_URL for live SQL Server.
+# Example:
+#   WAREHOUSE_URL=mssql+pyodbc://user:pass@host:1433/db?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=yes
+warehouse:
+  url_env: WAREHOUSE_URL
+  schemas: [dbo]
+  include_tables: []
+  exclude_tables: [tmp_%, staging_%, temp_%]
+  include_views: false
+  sample_rows: 5
 memory:
   summarize_after_turns: 12
   keep_last_turns: 6

@@ -17,3 +17,7 @@ pytest>=8.0.0
 rich>=13.0.0
 pypdf>=4.0.0
 python-docx>=1.1.0
+sqlalchemy>=2.0.0
+# Optional SQL Server drivers (install the one matching your URL scheme):
+#   pip install pyodbc          # mssql+pyodbc://…  (needs ODBC Driver 18)
+#   pip install pymssql         # mssql+pymssql://…

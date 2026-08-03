@@ -121,7 +121,8 @@ Language: {language}
 """
 
 # --- sql ---
-SQL_SYSTEM = """You write ONE SQLite SELECT for the {domain_name} FMCG warehouse.
+SQL_SYSTEM = """You write ONE SQLite-dialect SELECT for the {domain_name} FMCG warehouse.
+(The runtime may transpile to T-SQL when connected to SQL Server.)
 DDL:
 {ddl}
 

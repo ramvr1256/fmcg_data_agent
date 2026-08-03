@@ -28,6 +28,7 @@ class DomainContext:
     sql_guardrails: str = ""
     doc_guardrails: str = ""
     canonical_joins: tuple[str, ...] = ()
+    planted_events: str = ""
 
     def prompt_vars(self) -> dict[str, Any]:
         return {
@@ -38,6 +39,7 @@ class DomainContext:
             or "(follow allowlisted joins; align month when joining facts)",
             "doc_guardrails": self.doc_guardrails
             or "(cite documents; filter by brand/region/doc_type when known)",
+            "planted_events": self.planted_events,
         }
 
 
@@ -83,6 +85,21 @@ def _has_ingest_artifacts() -> bool:
         return True
     wh = ROOT / settings.get("paths", {}).get("warehouse", "data/warehouse.db")
     return wh.exists()
+
+
+def _format_planted_events(pack: dict[str, Any]) -> str:
+    events = pack.get("planted_events") or []
+    lines: list[str] = []
+    for e in events:
+        if not isinstance(e, dict):
+            continue
+        name = e.get("name") or "event"
+        period = e.get("period") or ""
+        brands = ", ".join(e.get("brands") or [])
+        regions = ", ".join(e.get("regions") or [])
+        where = " / ".join(x for x in (brands, regions) if x)
+        lines.append(f"- {name}: {period}" + (f" ({where})" if where else ""))
+    return "\n".join(lines) if lines else "(see data catalog after ingest)"
 
 
 def _entity_examples(entities: list[dict[str, Any]], pack: dict[str, Any]) -> str:
@@ -154,6 +171,7 @@ def get_domain() -> DomainContext:
     sql_g = str(pack.get("sql_guardrails") or "").strip()
     doc_g = str(pack.get("doc_guardrails") or "").strip()
     canon = tuple(str(x) for x in (pack.get("canonical_joins") or []))
+    planted = _format_planted_events(pack)
 
     raw: dict[str, Any] = {}
     for path in _candidate_domain_files():
@@ -194,6 +212,7 @@ def get_domain() -> DomainContext:
             sql_guardrails=sql_g,
             doc_guardrails=doc_g,
             canonical_joins=canon,
+            planted_events=planted,
         )
 
     return DomainContext(
@@ -210,6 +229,7 @@ def get_domain() -> DomainContext:
         sql_guardrails=sql_g,
         doc_guardrails=doc_g,
         canonical_joins=canon,
+        planted_events=planted,
     )
 
 

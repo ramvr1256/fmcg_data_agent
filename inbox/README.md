@@ -8,7 +8,6 @@ inbox/
 │   ├── domain.yaml
 │   ├── csv/*.csv
 │   └── docs/*.md
-├── aethergrid/          # non-FMCG sample (will underperform — wrong domain)
 └── <your_fmcg_dataset>/
 ```
 

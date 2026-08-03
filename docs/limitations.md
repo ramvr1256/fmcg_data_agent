@@ -1,11 +1,14 @@
 # Limitations
 
-Honest trade-offs for this prototype:
+This is an assignment prototype. These are the main honest limits:
 
-1. **Sandbox** is process+AST restricted, not a container. Do not expose it to untrusted multi-tenant traffic as-is.
-2. **Embeddings** use Chroma’s default ONNX MiniLM (no torch). Recall is good enough for 12 docs; production may want stronger API embeddings or a reranker.
-3. **Sequential agents** simplify attribution and code←sql dependency, but add wall-clock latency vs parallel fan-out.
-4. **LLM validator** is a heuristic quality gate, not a guarantee of factual correctness.
-5. **Web search** requires Tavily; without a key the agent reports unavailability instead of inventing market news.
-6. **Synthetic data** is frozen at `TODAY=2025-07-15`; “current” language is relative to that anchor.
-7. **Chunk count** is modest because the corpus is small; filtering + grading matter more than raw chunk volume here.
+1. **Code sandbox** — AST checks + subprocess timeout only; not Docker-level isolation.
+2. **Sequential sub-agents** — SQL always before RAG; simpler to reason about, slower than parallel runs.
+3. **Docs don’t feed SQL** — Documents explain answers at synthesis time; they don’t change generated SQL.
+4. **LLM validator** — A useful quality gate, not a mathematical proof.
+5. **Small document set** — ~12 docs with local MiniLM + BM25 works well here; a 100k-doc corpus would need stronger embeddings and eval.
+6. **Web search** — Needs `TAVILY_API_KEY`; without it the agent says so explicitly.
+7. **Fixed “today”** — `TODAY=2025-07-15` so relative dates are reproducible in demos.
+8. **SQL Server** — Supported as a stretch path; the graded demo runs on SQLite.
+
+More on cost/latency trade-offs: [cost_latency_models.md](cost_latency_models.md).

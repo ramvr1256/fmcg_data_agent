@@ -56,3 +56,18 @@ doc_guardrails: |
   - Prefer doc_type filters: qbr, incident_report, campaign, policy, strategy, research
   - "Why did X happen?" → RAG with brand/region/period filters + SQL for the numbers
   - Cite [D:doc_id §heading]; do not invent document facts
+
+# Planted timeline for SQL/RAG filters (synthetic demo data; TODAY from settings)
+planted_events:
+  - name: CrunchOn IPL West campaign
+    period: "2025-03 to 2025-05"
+    brands: [CrunchOn]
+    regions: [West]
+  - name: AquaFizz South distributor strike
+    period: "2025-04 to 2025-05"
+    brands: [AquaFizz]
+    regions: [South]
+  - name: PureHome East supply disruption
+    period: "2024-09 to 2024-10"
+    brands: [PureHome]
+    regions: [East]

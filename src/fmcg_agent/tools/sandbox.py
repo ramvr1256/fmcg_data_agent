@@ -77,6 +77,19 @@ def assigns_result(code: str) -> bool:
     return False
 
 
+def _dfs_bootstrap() -> str:
+    """Load JSON payload into dfs and expose each key as a top-level alias."""
+    return (
+        "with open(_data_path) as _f:\n"
+        "    _raw = json.load(_f)\n"
+        "dfs = {k: pd.DataFrame(v) for k, v in _raw.items()}\n"
+        "# Top-level aliases (sql_0, data_a, …) — same objects as dfs['key']\n"
+        "for __alias in list(dfs.keys()):\n"
+        "    if __alias.isidentifier():\n"
+        "        globals()[__alias] = dfs[__alias]\n"
+    )
+
+
 def run_code(code: str, dfs_payload: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:
     """Run code in a subprocess; user code must assign `result` (aliases tolerated)."""
     code = strip_code_fences(code)
@@ -137,9 +150,8 @@ print('@@RESULT@@' + json.dumps(out, default=str))
             "import json, math, statistics\n"
             "import pandas as pd\n"
             "import numpy as np\n"
-            f"with open({str(data_path)!r}) as _f:\n"
-            "    _raw = json.load(_f)\n"
-            "dfs = {k: pd.DataFrame(v) for k, v in _raw.items()}\n"
+            f"_data_path = {str(data_path)!r}\n"
+            f"{_dfs_bootstrap()}"
             f"{code}\n"
             f"{trailer}\n"
         )

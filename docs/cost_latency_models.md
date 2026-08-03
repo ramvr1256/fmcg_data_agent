@@ -1,29 +1,31 @@
-# Cost, latency, and model usage
+# Cost, latency, and models
 
-## Tiering (the cost POV)
+## Why two model tiers?
 
-| Tier | Default model | Used for |
+Most turns trigger several **small** LLM calls (intent, grading, validation). Those use a **fast router** model. Hard work — planning, SQL, code, writing the final answer — uses a **stronger worker** model.
+
+| Tier | Default (override in `.env`) | Used for |
 |---|---|---|
-| Router | `cerebras/gpt-oss-120b` (fallback `anthropic/claude-haiku-4-5`) | preprocess, fuzzy-entity gate, intent, grade, validate, followups, memory |
-| Worker | `anthropic/claude-sonnet-4-6` | planner, SQL gen, code gen, synthesis |
+| **Router** | `openai/gpt-4o-mini` or Cerebras / Haiku | preprocess, intent, RAG grade, validate, followups, memory |
+| **Worker** | `anthropic/claude-sonnet-4-6` | planner, SQL, code, synthesis |
 
-**Why Cerebras on the router:** most graph turns make several classify/grade calls. Cerebras is optimized for low latency, so wall-clock drops without touching SQL/synthesis quality. Keep a strong worker for the rubric-visible reasoning steps. If Cerebras is rate-limited, point `ROUTER_MODEL` at Haiku.
+**Tip:** If Cerebras rate-limits you, set `ROUTER_MODEL=openai/gpt-4o-mini` in `.env` (as in the sample `.env`).
 
-Expect most *calls* on the router, but most *spend* on the worker (Anthropic). That split is intentional.
+Most *calls* hit the router; most *spend* is on the worker. That’s by design.
 
-Override via `.env` (`ROUTER_MODEL`, `WORKER_MODEL`, `CEREBRAS_API_KEY`).
+---
 
 ## Measured numbers (from `runs/telemetry.jsonl`)
 
-Snapshot after generating the pre-run demo notebook (includes demo Q1–Q14 + earlier smoke turns):
+Snapshot after generating the pre-run demo notebook (demo Q1–Q14 + smoke runs):
 
 | Metric | Value |
 |---|---|
 | LLM calls logged | ~520 |
-| Est. total cost | **~$2.61** |
-| Est. total model latency | ~51 min of LLM time (wall clock lower due to sequential graph) |
+| Estimated total cost | **~$2.61** |
+| Total model time | ~51 min of LLM latency (wall clock is lower — some steps run in sequence) |
 
-### Spend by model (sum)
+### Spend by model
 
 | Model | Cost (USD) | Latency (ms) |
 |---|---:|---:|
@@ -31,40 +33,31 @@ Snapshot after generating the pre-run demo notebook (includes demo Q1–Q14 + ea
 | `anthropic/claude-haiku-4-5` (router alt) | ~0.34 | ~0.37M |
 | `cerebras/gpt-oss-120b` (router) | ~0.08 | ~0.98M |
 
-Worker is ~84% of spend — expected, because planner/SQL/synthesis are the long prompts.
+Worker ≈ **84%** of spend — expected, because planner/SQL/synthesis have the longest prompts.
 
-### Latency by node (mean, indicative)
+### Typical latency per node (mean)
 
-| Node | Mean latency (ms) | Mean cost (USD) |
+| Node | Mean latency | Mean cost |
 |---|---:|---:|
-| `synthesize` | ~20,000 | ~0.022 |
-| `code_agent` / fix | ~16–19,000 | ~0.020–0.029 |
-| `planner` | ~6,500 | ~0.007 |
-| `sql_agent` | ~3,200 | ~0.007 |
-| `validate` / `preprocess` / `intent` | ~2–2.5k | ~0.001–0.003 |
-| `memory` (rare) | ~2,200 | ~0.016 (large transcript) |
+| `synthesize` | ~20s | ~$0.022 |
+| `code_agent` | ~16–19s | ~$0.020–0.029 |
+| `planner` | ~6.5s | ~$0.007 |
+| `sql_agent` | ~3.2s | ~$0.007 |
+| `validate` / `intent` | ~2–2.5s | ~$0.001–0.003 |
 
-**Per-turn ballpark:** a simple greeting/metadata turn is often **<$0.01** and a few seconds; a hybrid SQL+RAG+code question can land around **$0.05–0.20** and 30–90s depending on retries and code self-correct.
+**Per question (rough):** a greeting might be **&lt;$0.01** and a few seconds; a heavy SQL + RAG + code question might be **$0.05–0.20** and 30–90 seconds (retries add more).
 
-Recompute anytime: run the telemetry rollup cell in `notebooks/demo.ipynb`, or inspect `runs/telemetry.jsonl` / `runs/demo_cost_summary.json`.
+Recompute: telemetry cell in `notebooks/demo.ipynb`, or inspect `runs/telemetry.jsonl`.
 
-## Latency budget (target)
+---
 
-- preprocess + intent: keep under ~1.5–3s combined on a fast router
-- sequential sub-agents trade latency for deterministic telemetry attribution
-- parallel `Send()` fan-out is a documented stretch goal
+## Design trade-offs
 
-## Telemetry
+1. **Tiering** — Cuts cost vs using Sonnet for everything, without hurting SQL/synthesis much.
+2. **Sequential sub-agents** — Easier to debug and attribute cost; slower than parallel fan-out.
+3. **One validation retry** — Can double cost on a bad turn; capped in settings.
+4. **Local embeddings** (Chroma MiniLM) — Free and offline; weaker on huge corpora than paid embedding APIs.
 
-Every LLM call logs to `runs/telemetry.jsonl`: tokens, latency_ms, cost_usd (`litellm.completion_cost`), node, model. The CLI prints a per-turn estimate; the demo notebook aggregates a table.
+## Future: prompt caching
 
-## Trade-offs
-
-1. **Tiering** cuts cost vs an all-Sonnet graph without visibly hurting SQL/synthesis.
-2. **Sequential agents** make attribution clear but add wall-clock vs parallel fan-out.
-3. **Validation retry** can double a turn’s cost when it fires — capped at one retry in settings.
-4. **Local embeddings** (Chroma MiniLM) are free/offline; weaker recall than paid embedding APIs on large corpora.
-
-## Prompt caching
-
-Static DDL / KPI blocks in the SQL prompt are good cache candidates on providers that support it — would cut worker input tokens on repeated SQL turns.
+Static DDL and KPI blocks in the SQL prompt are good candidates for provider-side caching — would shrink worker input tokens on repeat SQL questions.

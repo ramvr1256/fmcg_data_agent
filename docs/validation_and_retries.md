@@ -1,11 +1,27 @@
 # Validation and retries
 
-`nodes/validate.py` uses the router model as a rubric judge:
+We don’t show every draft answer blindly. A **validator** checks it against what the sub-agents actually returned.
 
-- grounded — figures traceable to sub_results
-- complete — all parts answered
-- format_ok — tables/units/citations when needed
+## What the validator checks (`nodes/validate.py`)
 
-On `fail`, the graph bumps `retry_count` and returns to the planner with feedback (max 1 validation retry per `config/settings.yaml`). If still failing, `nodes/degrade.py` returns an honest partial answer instead of a bare apology.
+A fast (router) LLM scores the draft answer:
 
-SQL and code agents also self-correct locally (2 and 1 attempts) before the outer validation loop.
+| Check | Meaning |
+|---|---|
+| **grounded** | Numbers and claims trace back to `sql_*`, `code_*`, or `rag_*` — nothing invented |
+| **complete** | Every part of the question was addressed |
+| **format_ok** | Tables, units (₹ Lakh / Cr), citations where needed |
+
+It also catches weak comparisons — e.g. treating a **strike revenue loss** the same as a **post-campaign taper** without explaining the method, or marketing spend that doesn’t match SQL.
+
+## What happens on failure
+
+1. **Validation fails** → increment `retry_count` → **planner runs again** with validator feedback (max 1 retry in `config/settings.yaml`)
+2. **Still fails** → **degrade** (`nodes/degrade.py`) — partial answer with honest limits
+3. **SQL agent** — up to 2 self-fix attempts on syntax/execution errors
+4. **Code agent** — up to 2 self-fix attempts; must produce `result`
+5. **RAG** — one query rewrite if too few relevant chunks
+
+## Telemetry
+
+Every LLM call is logged to `runs/telemetry.jsonl` (tokens, latency, cost, which node). The demo notebook rolls this up into a cost table.

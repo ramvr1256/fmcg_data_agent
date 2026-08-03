@@ -22,7 +22,7 @@ def main() -> None:
     parser.add_argument(
         "--dir",
         default=None,
-        help="Dataset directory (e.g. ./inbox/aethergrid). Default: sole inbox/* dataset or ./data",
+        help="Dataset directory (e.g. ./inbox/novacare_fmcg). Default: sole inbox/* dataset or ./data",
     )
     parser.add_argument(
         "--skip-llm",

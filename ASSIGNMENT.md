@@ -1,7 +1,7 @@
 # AI Engineer Assignment — Enterprise QnA Agent Prototype
 
 > Source: `AI_Engineer_Assignment.pdf`  
-> Related design/build spec in this workspace: `956.md` (DESIGN.md)
+> Related design/build spec in this workspace: `DESIGN.md`
 
 ---
 

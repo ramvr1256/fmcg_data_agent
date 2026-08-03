@@ -56,7 +56,7 @@ Build a prototype **enterprise QnA agent for a fictional FMCG company** with:
 ```
 langgraph, langchain-core, litellm, chromadb, sentence-transformers,
 rapidfuzz, sqlglot, pandas, numpy, tavily-python, python-dotenv,
-pydantic, PyYAML, jupyter, pytest, rich
+PyYAML, jupyter, pytest, rich
 ```
 
 `.env.example`:

@@ -9,7 +9,7 @@ retries:
 rag:
   top_k: 6
   min_relevant: 2
-  # Retrieval stack (docs/ingestion_and_scale.md)
+  # Retrieval stack (see docs/ingest.md)
   hybrid: true
   candidate_n: 40
   rewrite_once: true

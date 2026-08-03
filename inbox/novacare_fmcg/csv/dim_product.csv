@@ -1,0 +1,21 @@
+sku_id,sku_name,brand,category,pack_size,mrp_inr,launch_month
+AF-COLA-500,Cola 500ml,AquaFizz,Beverages,500ml,40.0,2022-01
+AF-COLA-1250,Cola 1.25L,AquaFizz,Beverages,1.25L,65.0,2022-01
+AF-LIME-500,Lime 500ml,AquaFizz,Beverages,500ml,40.0,2022-06
+AF-MANGO-250,Mango 250ml,AquaFizz,Beverages,250ml,25.0,2023-01
+GV-SOAP-75,Soap 75g,GlowVeda,Personal Care,75g,35.0,2021-01
+GV-SOAP-125,Soap 125g,GlowVeda,Personal Care,125g,55.0,2021-01
+GV-FW-100,Facewash 100ml,GlowVeda,Personal Care,100ml,120.0,2022-03
+GV-SH-180,Shampoo 180ml,GlowVeda,Personal Care,180ml,145.0,2022-03
+CO-MASALA-60,Masala 60g,CrunchOn,Snacks,60g,20.0,2021-06
+CO-SALTED-60,Salted 60g,CrunchOn,Snacks,60g,18.0,2021-06
+CO-NACHOS-80,Nachos 80g,CrunchOn,Snacks,80g,40.0,2023-02
+CO-PARTY-150,Party Pack 150g,CrunchOn,Snacks,150g,70.0,2023-02
+PH-DET-1KG,Detergent 1kg,PureHome,Home Care,1kg,180.0,2020-01
+PH-DET-500,Detergent 500g,PureHome,Home Care,500g,95.0,2020-01
+PH-DISH-500,Dishwash 500ml,PureHome,Home Care,500ml,85.0,2021-04
+PH-FLOOR-975,Floor Cleaner 975ml,PureHome,Home Care,975ml,110.0,2021-04
+DN-PASTE-100,Paste 100g,Dentyl,Oral Care,100g,75.0,2020-08
+DN-PASTE-150,Paste 150g,Dentyl,Oral Care,150g,110.0,2020-08
+DN-HERB-100,Herbal 100g,Dentyl,Oral Care,100g,95.0,2025-01
+DN-BRUSH-1,Brush,Dentyl,Oral Care,1pc,45.0,2021-01

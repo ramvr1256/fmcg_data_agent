@@ -1,0 +1,58 @@
+# FMCG domain pack — always-on specialization for reliability.
+# Ingest still supplies company-specific name, tables, docs, and entities.
+
+family: fmcg
+default_domain_name: FMCG Analytics
+default_scope: >
+  FMCG / CPG commercial analytics — brands, SKUs, regions, channels, sales,
+  marketing, inventory, pricing, and related business documents (QBR, incidents,
+  campaigns, policies).
+timezone: Asia/Kolkata
+fy_start_month: 4
+
+entity_kinds:
+  - brand
+  - sku
+  - region
+  - state
+  - channel
+  - kpi
+
+example_questions:
+  - What KPIs and time periods do you cover?
+  - Net revenue last quarter by brand in South
+  - Why did units dip last quarter, and what do the docs say?
+
+# Canonical FMCG star-schema join patterns (used when semantic joins are thin)
+canonical_joins:
+  - fact_sales.sku_id = dim_product.sku_id
+  - fact_sales.geo_id = dim_geo.geo_id
+  - fact_sales.channel_id = dim_channel.channel_id
+  - fact_inventory.sku_id = dim_product.sku_id
+  - fact_inventory.geo_id = dim_geo.geo_id
+  - fact_marketing.brand joins dim_product.brand by name (not an id key)
+  - Always align month/period when combining any two fact tables
+
+sql_guardrails: |
+  CRITICAL reliability rules for FMCG SQL:
+  1. Prefer ONE fact table per query (+ dimension tables). For multi-fact metrics,
+     run separate SELECTs (planner should split) and merge in code — do NOT join
+     two fact_* tables together unless necessary.
+  2. If you join tables that both have a time column (month/date/period), you MUST
+     equate those columns in ON/USING (e.g. a.month = b.month). Never filter each
+     side's month independently while joining only on brand/sku/geo/site — that
+     creates a Cartesian explosion.
+  3. Typical grains: month × sku × geo × channel (sales); month × brand × region
+     (marketing); month × sku × geo (inventory).
+  4. Use allowlisted joins only. Do not invent bridges.
+  5. Aggregate with explicit GROUP BY. Apply region/brand filters via dims or facts.
+  6. Net revenue = use meta_kpi / semantic formula when present (often
+     gross - discount - returns or equivalent) — do not invent formulas.
+  7. City is usually unsupported; fall back to state/region with an assumption.
+  8. Keep SELECT-only; no DDL/DML.
+
+doc_guardrails: |
+  FMCG document retrieval:
+  - Prefer doc_type filters: qbr, incident_report, campaign, policy, strategy, research
+  - "Why did X happen?" → RAG with brand/region/period filters + SQL for the numbers
+  - Cite [D:doc_id §heading]; do not invent document facts

@@ -110,10 +110,32 @@ def discover_inbox(root: Path) -> InboxInventory:
 
 
 
+def list_dataset_dirs(inbox: Path) -> list[Path]:
+    """Immediate subfolders of inbox/ that look like datasets."""
+    if not inbox.is_dir():
+        return []
+    out: list[Path] = []
+    for p in sorted(inbox.iterdir()):
+        if not p.is_dir() or p.name.startswith("."):
+            continue
+        if p.name in SKIP_DIR_NAMES:
+            continue
+        inv = discover_inbox(p)
+        if inv.csvs or inv.docs:
+            out.append(p)
+    return out
+
+
 def default_inbox_candidates(repo_root: Path) -> Path:
-    """Prefer ./inbox when it has CSVs/docs; else use data/ (raw + documents)."""
+    """Prefer a single inbox/<dataset>/; else data/; never silently mix datasets."""
     inbox = repo_root / "inbox"
     if inbox.is_dir():
+        datasets = list_dataset_dirs(inbox)
+        if len(datasets) == 1:
+            return datasets[0]
+        if len(datasets) > 1:
+            # Caller should require explicit DIR=./inbox/<name>
+            return inbox
         try:
             inv = discover_inbox(inbox)
             if inv.csvs or inv.docs:

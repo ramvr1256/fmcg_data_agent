@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from fmcg_agent.domain import get_domain
 from fmcg_agent.llm import chat_json
 from fmcg_agent.prompts import INTENT_SYSTEM
 
@@ -13,7 +14,10 @@ def intent_gate(state: dict[str, Any]) -> dict[str, Any]:
     try:
         data = chat_json(
             [
-                {"role": "system", "content": INTENT_SYSTEM},
+                {
+                    "role": "system",
+                    "content": INTENT_SYSTEM.format(**get_domain().prompt_vars()),
+                },
                 {
                     "role": "user",
                     "content": (

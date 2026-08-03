@@ -1,4 +1,4 @@
-"""Interactive CLI for the NovaCare QnA agent."""
+"""Interactive CLI for the enterprise QnA agent."""
 
 from __future__ import annotations
 
@@ -18,16 +18,46 @@ from rich.panel import Panel
 
 load_dotenv(ROOT / ".env")
 
+from fmcg_agent.domain import DomainContext, get_domain  # noqa: E402
 from fmcg_agent.graph import ask  # noqa: E402
 from fmcg_agent.progress import set_console_callback  # noqa: E402
-from fmcg_agent.semantic.layer import is_agent_ready  # noqa: E402
+from fmcg_agent.semantic.layer import get_capability_card, is_agent_ready  # noqa: E402
 from fmcg_agent.telemetry import read_events  # noqa: E402
 
 console = Console()
 
 
+def _print_greeting(domain: DomainContext) -> None:
+    """Warm startup greeting (no LLM call)."""
+    name = domain.domain_name
+    if domain.ingested:
+        intro = (
+            f"Hi — I'm the **FMCG analytics** assistant for **{name}**.\n\n"
+            f"I can help with {domain.scope}."
+        )
+    else:
+        intro = (
+            f"Hi — I'm the **FMCG analytics** assistant ({name}).\n\n"
+            "Ingest an FMCG dataset to specialize further:\n"
+            "`make ingest DIR=./inbox/novacare_fmcg`"
+        )
+    card = (get_capability_card() or "").strip()
+    if card:
+        # Keep greeting short: first ~12 non-empty lines of the capability card
+        lines = [ln for ln in card.splitlines() if ln.strip()][:12]
+        card_block = "\n".join(lines)
+        intro += f"\n\n### What I cover\n{card_block}"
+    tips = list(domain.example_questions)[:3]
+    if tips:
+        intro += "\n\n**Try asking:**\n" + "\n".join(f"- {t}" for t in tips)
+    intro += "\n\nType a question when ready (`/new` new thread, `/exit` quit)."
+    console.print()
+    console.print(Markdown(intro))
+    console.print()
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="NovaCare FMCG QnA CLI")
+    parser = argparse.ArgumentParser(description="Enterprise analytics QnA CLI")
     parser.add_argument("--thread", default=None, help="Resume thread id")
     parser.add_argument(
         "--quiet",
@@ -37,6 +67,7 @@ def main() -> None:
     args = parser.parse_args()
     thread_id = args.thread or str(uuid.uuid4())[:8]
     log_path = ROOT / "runs" / "process.log"
+    domain = get_domain()
 
     if not args.quiet:
         set_console_callback(
@@ -50,16 +81,19 @@ def main() -> None:
             "run [bold]make ingest-accept[/bold] after checking "
             "data/semantic/manifest.yaml[/yellow]"
         )
+    mode = "ingested domain" if domain.ingested else "generic (no ingest yet)"
 
     console.print(
         Panel(
-            f"NovaCare QnA agent — thread [bold]{thread_id}[/bold]\n"
+            f"[bold]{domain.domain_name}[/bold] QnA — thread [bold]{thread_id}[/bold]\n"
+            f"Mode: {mode}\n"
             "Type a question, `/new` for a fresh thread, `/exit` to quit.\n"
             f"Live progress on; full trace → [bold]{log_path}[/bold]"
             f"{ready_note}",
-            title="fmcg-qna-agent",
+            title="enterprise-qna-agent",
         )
     )
+    _print_greeting(domain)
 
     while True:
         try:
@@ -74,6 +108,7 @@ def main() -> None:
         if q == "/new":
             thread_id = str(uuid.uuid4())[:8]
             console.print(f"[dim]new thread {thread_id}[/dim]")
+            _print_greeting(get_domain())
             continue
         if q in {"/log", "/logs"}:
             console.print(f"[dim]Process log: {log_path}[/dim]")

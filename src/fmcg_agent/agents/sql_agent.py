@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fmcg_agent.config import get_settings
+from fmcg_agent.domain import get_domain
 from fmcg_agent.llm import chat_json
 from fmcg_agent.prompts import SQL_FIX_SYSTEM, SQL_SYSTEM
 from fmcg_agent.semantic.layer import get_ddl, get_join_hints, get_metrics_block
@@ -46,6 +47,7 @@ def run_sql_agent(
     retries = int(get_settings()["retries"]["sql_self_correct"])
     ddl = get_ddl()
     join_hints = get_join_hints()
+    domain = get_domain()
     messages = [
         {
             "role": "system",
@@ -55,6 +57,7 @@ def run_sql_agent(
                 join_hints=join_hints,
                 entities=entities,
                 task=task,
+                **domain.prompt_vars(),
             ),
         },
         {"role": "user", "content": task},
@@ -69,7 +72,10 @@ def run_sql_agent(
                 {
                     "role": "system",
                     "content": SQL_FIX_SYSTEM.format(
-                        error=last_err, sql=sql, ddl=ddl
+                        error=last_err,
+                        sql=sql,
+                        ddl=ddl,
+                        **domain.prompt_vars(),
                     ),
                 },
                 {"role": "user", "content": "Fix the SQL."},
@@ -146,6 +152,7 @@ def _hierarchy_fallback(
                     join_hints=get_join_hints(),
                     entities=entities,
                     task=new_task,
+                    **get_domain().prompt_vars(),
                 ),
             },
             {"role": "user", "content": new_task},

@@ -1,0 +1,6 @@
+domain_name: NovaCare Consumer Goods
+timezone: Asia/Kolkata
+fy_start_month: 4
+scope: FMCG commercial analytics for NovaCare brands, regions, channels, sales, marketing, inventory, and related QBR/incident/policy documents
+notes: Sample FMCG inbox dataset for make ingest. Family=fmcg.
+family: fmcg

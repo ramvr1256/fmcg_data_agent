@@ -7,6 +7,7 @@ from typing import Any
 from langchain_core.messages import AIMessage
 
 from fmcg_agent.agents.metadata_agent import capability_card
+from fmcg_agent.domain import get_domain
 from fmcg_agent.llm import chat_json
 from fmcg_agent.prompts import FOLLOWUPS_SYSTEM
 
@@ -21,6 +22,7 @@ def followups(state: dict[str, Any]) -> dict[str, Any]:
                     "content": FOLLOWUPS_SYSTEM.format(
                         capability_card=capability_card()[:1500],
                         language=language,
+                        **get_domain().prompt_vars(),
                     ),
                 },
                 {

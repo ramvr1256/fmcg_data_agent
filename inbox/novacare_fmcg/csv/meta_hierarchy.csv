@@ -1,0 +1,10 @@
+dimension,level,parent_level,source_column
+geography,nation,,
+geography,region,nation,region
+geography,state,region,state
+product,category,,category
+product,brand,category,brand
+product,sku,brand,sku_id
+time,fiscal_year,,
+time,quarter,fiscal_year,
+time,month,quarter,month

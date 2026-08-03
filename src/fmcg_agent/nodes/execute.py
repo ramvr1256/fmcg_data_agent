@@ -70,17 +70,40 @@ def run_subagents(state: dict[str, Any]) -> dict[str, Any]:
         elif agent == "code":
             step("code", f"Running analytics code — {task.get('task', '')[:120]}")
             deps = task.get("depends_on") or []
-            dfs = {}
-            if deps:
-                for d in deps:
-                    k = f"sql_{d}"
-                    if k in results and results[k].get("rows"):
-                        dfs[k] = results[k]["rows"]
+            dfs: dict[str, list] = {}
+            for d in deps:
+                # accept 0, "0", "sql_0"
+                raw = str(d).strip()
+                if raw.startswith("sql_"):
+                    k = raw
+                else:
+                    try:
+                        k = f"sql_{int(raw)}"
+                    except ValueError:
+                        k = raw
+                if k in results and results[k].get("rows"):
+                    dfs[k] = results[k]["rows"]
+                # also try matching by plan index if agent was sql at that index
+                elif isinstance(d, int) or str(d).isdigit():
+                    alt = f"sql_{int(d)}"
+                    if alt in results and results[alt].get("rows"):
+                        dfs[alt] = results[alt]["rows"]
             if not dfs:
-                dfs = sql_frames or {"empty": []}
+                dfs = dict(sql_frames) if sql_frames else {"empty": []}
+            # Friendly aliases so code can use dfs['fy26'] style if only one/two frames
+            if len(dfs) == 1:
+                only = next(iter(dfs.values()))
+                dfs = {**dfs, "data": only}
+            elif len(dfs) >= 2:
+                keys_sorted = sorted(dfs.keys())
+                dfs = {
+                    **dfs,
+                    "data_a": dfs[keys_sorted[0]],
+                    "data_b": dfs[keys_sorted[1]],
+                }
             results[key] = run_code_agent(task["task"], dfs, thread_id=thread_id)
             if results[key].get("error"):
-                step("code_done", f"Code error: {results[key]['error']}")
+                step("code_done", f"Code error: {results[key]['error'][:200]}")
             else:
                 step("code_done", "Code agent finished")
 

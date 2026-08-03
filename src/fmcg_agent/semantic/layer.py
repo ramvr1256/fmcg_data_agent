@@ -62,6 +62,12 @@ def load_semantic_layer() -> dict[str, Any]:
 
 def clear_semantic_cache() -> None:
     load_semantic_layer.cache_clear()
+    try:
+        from fmcg_agent.domain import clear_domain_cache
+
+        clear_domain_cache()
+    except Exception:
+        pass
 
 
 def is_agent_ready() -> bool:
@@ -76,45 +82,47 @@ def is_agent_ready() -> bool:
 
 
 def get_ddl() -> str:
+    """DDL from semantic layer, else live warehouse introspection — never a hard-coded schema."""
     layer = load_semantic_layer()
     if layer.get("ddl"):
         return layer["ddl"]
-    # fallback hard-coded NovaCare DDL
+    wh = resolve_path("warehouse")
+    if wh.exists():
+        return ddl_from_warehouse(wh)
     return (
-        "dim_product(sku_id, sku_name, brand, category, pack_size, mrp_inr, launch_month)\n"
-        "dim_geo(geo_id, state, region)\n"
-        "dim_channel(channel_id, channel_name)\n"
-        "fact_sales(month, sku_id, geo_id, channel_id, units_sold, gross_revenue_inr, "
-        "discount_inr, returns_inr, net_revenue_inr)\n"
-        "fact_marketing(month, brand, region, media_type, spend_inr)\n"
-        "fact_inventory(month, sku_id, geo_id, closing_stock_units, stockout_days)\n"
-        "meta_kpi(kpi_id, kpi_name, aliases, definition, formula_sql, unit, grain, source_table)\n"
-        "meta_hierarchy(dimension, level, parent_level, source_column)"
+        "(No warehouse loaded. Run ingest or make data before SQL questions.)"
     )
 
 
 def get_join_hints() -> str:
+    from fmcg_agent.domain import get_domain
+
     joins = load_semantic_layer().get("joins") or []
-    if not joins:
-        return (
-            "Allowlisted joins (NovaCare default):\n"
-            "- fact_sales.sku_id = dim_product.sku_id\n"
-            "- fact_sales.geo_id = dim_geo.geo_id\n"
-            "- fact_sales.channel_id = dim_channel.channel_id\n"
-            "- fact_inventory.sku_id = dim_product.sku_id\n"
-            "- fact_inventory.geo_id = dim_geo.geo_id\n"
-            "- fact_marketing.brand = dim_product.brand (by brand name)\n"
+    domain = get_domain()
+    lines: list[str] = ["Allowlisted joins:"]
+    if joins:
+        for j in joins:
+            if isinstance(j, dict):
+                lines.append(
+                    f"- {j.get('from_table')}.{j.get('from_column')} = "
+                    f"{j.get('to_table')}.{j.get('to_column')}"
+                )
+            else:
+                lines.append(f"- {j}")
+    else:
+        lines.append(
+            "- none published in semantic layer yet — use canonical FMCG patterns below"
         )
-    lines = ["Allowlisted joins:"]
-    for j in joins:
-        if isinstance(j, dict):
-            lines.append(
-                f"- {j.get('from_table')}.{j.get('from_column')} = "
-                f"{j.get('to_table')}.{j.get('to_column')}"
-            )
-        else:
+    if domain.canonical_joins:
+        lines.append("\nCanonical FMCG patterns (use when tables exist):")
+        for j in domain.canonical_joins:
             lines.append(f"- {j}")
+    lines.append(
+        "\nHard rule: never join two fact_* tables without equating month/period "
+        "(prefer separate SQL queries)."
+    )
     return "\n".join(lines)
+
 
 
 def get_metrics_block() -> str:

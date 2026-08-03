@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fmcg_agent.config import get_settings
+from fmcg_agent.domain import get_domain
 from fmcg_agent.llm import chat_json
 from fmcg_agent.prompts import RAG_GRADE_SYSTEM, RAG_REWRITE_SYSTEM
 from fmcg_agent.tools.vectorstore import retrieve
@@ -39,7 +40,9 @@ def run_rag_agent(
                 {
                     "role": "system",
                     "content": RAG_REWRITE_SYSTEM.format(
-                        query=query, entities=entities
+                        query=query,
+                        entities=entities,
+                        **get_domain().prompt_vars(),
                     ),
                 },
                 {"role": "user", "content": "Rewrite."},

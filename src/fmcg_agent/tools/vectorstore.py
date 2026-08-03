@@ -11,7 +11,7 @@ import chromadb
 from fmcg_agent.config import get_settings, resolve_path
 from fmcg_agent.ingest.types import Chunk
 
-COLLECTION = "novacare_docs"
+COLLECTION = "enterprise_docs"
 _collection_cache: Any = None
 
 

@@ -1,4 +1,4 @@
-.PHONY: setup data index ingest ingest-accept chat test notebook clean
+.PHONY: setup data index ingest ingest-list ingest-accept chat test notebook clean
 
 PYTHON ?= python3
 export PYTHONPATH := src:$(PYTHONPATH)
@@ -17,13 +17,18 @@ data:
 index:
 	$(PYTHON) scripts/build_index.py
 
-# Drop-folder ingest. Examples:
-#   make ingest
-#   make ingest DIR=./inbox
-#   make ingest DIR=./data INGEST_FLAGS="--auto-accept"
-#   make ingest INGEST_FLAGS="--skip-llm --auto-accept"
+# Drop-folder ingest (one dataset folder at a time). Examples:
+#   make ingest DIR=./inbox/aethergrid
+#   make ingest-list
+#   make ingest DIR=./inbox/aethergrid INGEST_FLAGS="--skip-llm --auto-accept"
+#   python scripts/generate_inbox_novacare_fmcg.py   # FMCG sample dataset
+#   make ingest DIR=./inbox/novacare_fmcg
 ingest:
 	$(PYTHON) scripts/ingest.py $(if $(DIR),--dir $(DIR),) $(INGEST_FLAGS)
+
+ingest-list:
+	$(PYTHON) scripts/ingest.py --list
+
 
 ingest-accept:
 	$(PYTHON) scripts/ingest_accept.py

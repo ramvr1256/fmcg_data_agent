@@ -1,4 +1,4 @@
-"""LangGraph wiring for the NovaCare QnA agent."""
+"""LangGraph wiring for the enterprise QnA agent."""
 
 from __future__ import annotations
 

@@ -12,7 +12,7 @@ import pandas as pd
 
 from fmcg_agent.ingest.discover import content_hash, sanitize_table_name
 
-# Prefer known NovaCare table order when present
+# Prefer common star-schema table order when present
 PREFERRED_ORDER = [
     "dim_product",
     "dim_geo",

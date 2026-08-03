@@ -1,0 +1,13 @@
+geo_id,state,region
+N1,Delhi,North
+N2,Punjab,North
+N3,Uttar Pradesh,North
+S1,Karnataka,South
+S2,Tamil Nadu,South
+S3,Telangana,South
+E1,West Bengal,East
+E2,Bihar,East
+E3,Odisha,East
+W1,Maharashtra,West
+W2,Gujarat,West
+W3,Rajasthan,West

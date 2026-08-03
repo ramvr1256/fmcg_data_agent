@@ -1,13 +1,24 @@
-# Inbox
+# Inbox — multi-dataset drop zone (FMCG agent)
 
-Drop files here, then run:
+This agent is specialized for **FMCG / CPG** analytics. Each **subfolder** is one dataset:
+
+```
+inbox/
+├── novacare_fmcg/       # sample FMCG dataset (recommended)
+│   ├── domain.yaml
+│   ├── csv/*.csv
+│   └── docs/*.md
+├── aethergrid/          # non-FMCG sample (will underperform — wrong domain)
+└── <your_fmcg_dataset>/
+```
+
+## Ingest an FMCG dataset
 
 ```bash
-make ingest DIR=./inbox
-make ingest-accept   # after reviewing data/semantic/manifest.yaml
+python scripts/generate_inbox_novacare_fmcg.py   # optional sample
+make ingest DIR=./inbox/novacare_fmcg
+make ingest-accept
 make chat
 ```
 
-Supported: `.csv`, `.md`, `.pdf`, `.docx`, `.txt`, optional `domain.yaml`.
-
-If this folder is empty, `make ingest` falls back to `data/raw` + `data/documents`.
+Use FMCG-shaped tables (brands/SKUs/regions/channels/sales) and docs (QBR, incidents, policies) for best reliability.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from fmcg_agent.domain import get_domain
 from fmcg_agent.llm import chat_json
 from fmcg_agent.prompts import PLANNER_SYSTEM
 
@@ -20,6 +21,7 @@ def planner(state: dict[str, Any]) -> dict[str, Any]:
                     entities=state.get("resolved_entities"),
                     assumptions=state.get("assumptions"),
                     feedback=feedback or "none",
+                    **get_domain().prompt_vars(),
                 ),
             },
             {"role": "user", "content": state.get("normalized_query") or ""},

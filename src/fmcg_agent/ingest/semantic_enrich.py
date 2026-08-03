@@ -16,6 +16,7 @@ from fmcg_agent.prompts import (
     SEMANTIC_ENTITIES_SYSTEM,
     SEMANTIC_METRICS_SYSTEM,
 )
+from fmcg_agent.domain import save_domain_yaml
 from fmcg_agent.semantic.layer import semantic_dir
 
 
@@ -166,6 +167,9 @@ def enrich_semantic_layer(
     """Write data/semantic/* artifacts. Returns manifest dict."""
     out_dir = semantic_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
+
+    if domain_hints:
+        save_domain_yaml(domain_hints, out_dir / "domain.yaml")
 
     ddl = ddl_from_warehouse(db_path) if db_path.exists() else ""
     (out_dir / "ddl.txt").write_text(ddl + "\n")
@@ -329,7 +333,10 @@ def enrich_semantic_layer(
                         "role": "system",
                         "content": (
                             "Write a short capability card (markdown, <= 25 lines) "
-                            "for an FMCG QnA agent from this inventory JSON."
+                            "for an enterprise analytics QnA agent from this inventory JSON. "
+                            "Use the domain_name/scope from the inventory. "
+                            "Do NOT invent an unrelated industry (e.g. do not say FMCG unless "
+                            "the inventory is clearly FMCG)."
                         ),
                     },
                     {

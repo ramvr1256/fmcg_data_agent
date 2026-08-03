@@ -4,7 +4,7 @@ models:
 retries:
   sql_self_correct: 2
   rag_rewrite: 1
-  code_self_correct: 1
+  code_self_correct: 2
   validation: 1
 rag:
   top_k: 6
@@ -39,7 +39,7 @@ time:
 limits:
   sql_row_cap: 500
   sql_timeout_s: 5
-  sandbox_timeout_s: 5
+  sandbox_timeout_s: 30
 paths:
   warehouse: data/warehouse.db
   documents: data/documents
@@ -47,6 +47,7 @@ paths:
   entity_registry: data/entity_registry.json
   semantic: data/semantic
   bm25: data/bm25_index.json
+  domain_pack: config/domain_pack_fmcg.yaml
   telemetry: runs/telemetry.jsonl
   checkpoints: runs/checkpoints.db
   process_log: runs/process.log

@@ -1,0 +1,9 @@
+site_id,site_name,region,state,technology,capacity_mw,cod_month
+AG-RJ-SOL-01,Thar Solar Park,North,Rajasthan,Solar,420,2021-03
+AG-RJ-SOL-02,Bikaner Float PV,North,Rajasthan,Solar,180,2023-08
+AG-GJ-HYB-01,Kutch Hybrid Hub,West,Gujarat,Hybrid,350,2024-11
+AG-MH-SOL-01,Pune Rooftop Cluster,West,Maharashtra,Solar,95,2022-05
+AG-TN-WND-01,Kayathar Wind Ridge,South,Tamil Nadu,Wind,260,2020-01
+AG-TN-WND-02,Tuticorin Coastal Wind,South,Tamil Nadu,Wind,140,2022-09
+AG-KA-SOL-01,Pavagada Extension,South,Karnataka,Solar,210,2023-02
+AG-AP-SOL-01,Anantapur Tracker Farm,South,Andhra Pradesh,Solar,160,2024-04

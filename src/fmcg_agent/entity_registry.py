@@ -32,6 +32,8 @@ class Match:
 @lru_cache(maxsize=1)
 def load_registry() -> list[dict[str, Any]]:
     path = resolve_path("entity_registry")
+    if not path.exists():
+        return []
     return json.loads(path.read_text())
 
 
@@ -113,6 +115,7 @@ def llm_classify_fuzzy_candidates(
     """Ask the router model which leftover tokens should be fuzzy-matched."""
     if not tokens:
         return []
+    from fmcg_agent.domain import get_domain
     from fmcg_agent.llm import chat_json
     from fmcg_agent.prompts import TOKEN_FUZZY_CANDIDATE_SYSTEM
 
@@ -125,6 +128,7 @@ def llm_classify_fuzzy_candidates(
                         query=query,
                         resolved={k: v for k, v in resolved.items() if v},
                         tokens=tokens,
+                        **get_domain().prompt_vars(),
                     ),
                 },
                 {"role": "user", "content": "Return candidates JSON only."},

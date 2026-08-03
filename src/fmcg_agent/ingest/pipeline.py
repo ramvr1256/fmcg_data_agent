@@ -81,6 +81,12 @@ def run_ingest(
             db_path,
             raw_copy_dir=ROOT / "data" / "raw",
         )
+        try:
+            from fmcg_agent.tools.sql_safety import clear_table_column_cache
+
+            clear_table_column_cache()
+        except Exception:
+            pass
     elif db_path.exists():
         warnings.append("No CSVs in inbox; keeping existing warehouse.db")
         # light profile from existing raw if present

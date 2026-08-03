@@ -1,0 +1,6 @@
+dimension,level,parent_level,source_column
+geo,site,state,site_id
+geo,state,region,state
+geo,region,,region
+tech,technology,,technology
+commercial,segment,,segment_id

@@ -1,0 +1,9 @@
+counterparty_id,name,segment_id,state
+CP-RVPN,RVPN Discom,DISCOM,Rajasthan
+CP-GUVNL,GUVNL,DISCOM,Gujarat
+CP-TANGEDCO,TANGEDCO,DISCOM,Tamil Nadu
+CP-BESCOM,BESCOM,DISCOM,Karnataka
+CP-TATAST,Tata Steel C&I,C_AND_I,Maharashtra
+CP-INFOSYS,Infosys Campuses,C_AND_I,Karnataka
+CP-OA-01,OA Trader West,OPEN_ACCESS,Gujarat
+CP-EXPORT,ISTS Export Desk,EXPORT,Delhi

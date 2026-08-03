@@ -7,6 +7,7 @@ from typing import Any
 
 from langchain_core.messages import AIMessage
 
+from fmcg_agent.domain import get_domain
 from fmcg_agent.formatting import inr, md_table
 from fmcg_agent.llm import chat
 from fmcg_agent.prompts import SYNTHESIZE_SYSTEM
@@ -50,7 +51,9 @@ def synthesize(state: dict[str, Any]) -> dict[str, Any]:
         [
             {
                 "role": "system",
-                "content": SYNTHESIZE_SYSTEM.format(language=language),
+                "content": SYNTHESIZE_SYSTEM.format(
+                    language=language, **get_domain().prompt_vars()
+                ),
             },
             {
                 "role": "user",

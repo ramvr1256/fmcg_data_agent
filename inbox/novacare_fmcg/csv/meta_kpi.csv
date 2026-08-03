@@ -1,0 +1,8 @@
+kpi_id,kpi_name,aliases,definition,formula_sql,unit,grain,source_table
+net_revenue,Net Revenue,"NR,net rev,net revenue",Gross revenue minus discounts and returns,SUM(net_revenue_inr),INR,month x sku x geo x channel,fact_sales
+gross_revenue,Gross Revenue,"GR,gross revenue",Units sold times realized MRP,SUM(gross_revenue_inr),INR,month x sku x geo x channel,fact_sales
+units_sold,Units Sold,"vol,volume,offtake,units",Units sold,SUM(units_sold),units,month x sku x geo x channel,fact_sales
+avg_selling_price,Average Selling Price,"ASP,avg selling price",Net revenue / units sold,"SUM(net_revenue_inr)/NULLIF(SUM(units_sold),0)",INR,month x sku x geo x channel,fact_sales
+marketing_spend,Marketing Spend,"spend,adex,marketing spend",Media spend,SUM(spend_inr),INR,month x brand x region x media,fact_marketing
+marketing_roi,Marketing ROI (proxy),"ROI,marketing roi",Net revenue / marketing spend at brand-region-month (proxy),net_revenue/spend,ratio,month x brand x region,fact_sales+fact_marketing
+stockout_days,Stockout Days,"stockout,oos days",Days with stockout,SUM(stockout_days),days,month x sku x geo,fact_inventory

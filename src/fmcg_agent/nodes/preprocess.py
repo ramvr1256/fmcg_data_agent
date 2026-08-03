@@ -7,6 +7,7 @@ from typing import Any
 from langchain_core.messages import HumanMessage
 
 from fmcg_agent.config import get_settings
+from fmcg_agent.domain import get_domain
 from fmcg_agent.entity_registry import resolve_query
 from fmcg_agent.llm import chat_json
 from fmcg_agent.prompts import PREPROCESS_SYSTEM
@@ -46,7 +47,9 @@ def preprocess(state: dict[str, Any]) -> dict[str, Any]:
             [
                 {
                     "role": "system",
-                    "content": PREPROCESS_SYSTEM.format(today=today),
+                    "content": PREPROCESS_SYSTEM.format(
+                        today=today, **get_domain().prompt_vars()
+                    ),
                 },
                 {
                     "role": "user",

@@ -19,17 +19,21 @@ make chat              # interactive CLI
 make test              # unit tests (no API key needed for most)
 ```
 
-### Drop-folder ingest (CSV + PDF/MD/DOCX)
+### Drop-folder ingest (FMCG datasets)
+
+This agent is an **FMCG-domain** QnA system. Put FMCG CSVs/docs in `inbox/<dataset>/`:
 
 ```bash
-# Put files in ./inbox (or omit DIR to use data/raw + data/documents)
-make ingest DIR=./inbox
-# Review data/semantic/manifest.yaml + data/ingest_report.md
+python scripts/generate_inbox_novacare_fmcg.py   # sample NovaCare FMCG pack
+make ingest-list
+make ingest DIR=./inbox/novacare_fmcg
 make ingest-accept
 make chat
 ```
 
-`make ingest` runs Phase A (profile/load/chunk) + Phase B (semantic layer), then indexes with Contextual Retrieval prefixes, BM25, and hybrid+rerank retrieval. Use `INGEST_FLAGS="--skip-llm --auto-accept"` for a fast offline path.
+SQL guardrails reject multi-fact joins without month alignment (prevents Cartesian fan-out).
+Use `INGEST_FLAGS="--skip-llm --auto-accept"` for a fast offline path.
+
 
 Optional: `TAVILY_API_KEY` for the web sub-agent (degrades gracefully without it).
 

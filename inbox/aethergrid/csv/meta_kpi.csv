@@ -1,0 +1,7 @@
+kpi_id,kpi_name,aliases,definition,formula_sql,unit,grain,source_table
+generation_mwh,Generation,gen|output|energy generated,Net electricity generated,SUM(generation_mwh),MWh,month x site,fact_generation
+capacity_factor,Capacity Factor,CF|plant load factor|PLF,Actual generation / theoretical max,AVG(capacity_factor_pct),%,month x site,fact_generation
+availability,Availability,uptime|avail%,Percent time plant available,AVG(availability_pct),%,month x site,fact_generation
+forced_outage_hours,Forced Outage Hours,FOH|forced downtime,Unplanned outage hours,SUM(forced_outage_hours),hours,month x site,fact_outages
+net_revenue,Net Energy Revenue,NR|revenue|earnings,Energy revenue + incentive - penalty,SUM(energy_revenue_inr + incentive_inr - penalty_inr),INR,month x site,fact_revenue
+dam_price,Day-Ahead Market Price,DAM|exchange price,Average DAM price,AVG(dam_price_inr_per_mwh),INR/MWh,month x region,fact_market_price
